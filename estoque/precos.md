@@ -117,6 +117,11 @@ Só produtos que não tinham preço acima. Preço de venda = custo do fornecedor
 | MacBook Air 13" M5 16 GB / 512 GB | Estelar | R$ 8.075 | R$ 9.075 |
 | MacBook Air 13" M5 16 GB / 512 GB | Sky Blue | R$ 7.975 | R$ 8.975 |
 
+### Regra de preço no Mercado Livre (Leonardo, 03/12/2026)
+- Meta: R$ 1.000 limpos por unidade depois da tarifa Clássico (11%) e do frete (~R$ 25): preço ML = (custo + 1.025) / 0,89.
+- Se esse preço ficar exorbitante, ou seja, acima do anúncio mais caro **com vendas** do mesmo produto menos R$ 150, usar esse teto (lucro menor, aceito).
+- Não seguir os anúncios mais baratos (internacionais, sem vendas).
+
 ### Sem preço definido
 - Acessórios Apple (AirTag kit 4 un. custo R$ 620; fonte USB-C custo R$ 200; cabos USB-C custo R$ 150): R$ 1.000 a mais deixa fora de mercado — aguardando margem do Leonardo.
 
