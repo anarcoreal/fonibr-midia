@@ -33,6 +33,18 @@ CORES = {"preto": "#2b2b2e", "branco": "#f2f1ec", "white": "#f2f1ec", "rosa": "#
 FOTO_ALT = 620  # altura do aparelho na arte (px)
 
 
+def cortado_na_base(caminho, limiar=0):
+    """True se o produto encosta na borda de baixo da foto original (ex.: pulseira de Apple Watch cortada).
+    Usa a mesma remoção de fundo de preparar_foto (cor do canto + limiar), para não confundir fundo em degradê com produto."""
+    a = np.asarray(Image.open(caminho).convert("RGB")).astype(float)
+    bg = np.concatenate([a[:8, :8].reshape(-1, 3), a[:8, -8:].reshape(-1, 3)]).mean(0)
+    alpha = np.clip((np.abs(a - bg).max(2) - 6) / 10, 0, 1)
+    if limiar:
+        luma = a.mean(2); sat = a.max(2) - a.min(2)
+        alpha = np.minimum(alpha, np.maximum(np.clip((luma - limiar) / 18, 0, 1), np.clip((sat - 12) / 10, 0, 1)))
+    return bool((alpha[-3:] > .5).mean() > 0.1)
+
+
 def preparar_foto(caminho, altura=FOTO_ALT, esticar=1.0, esfumar=False, limiar=0):
     """Fundo -> transparente (pela cor do canto), aparelho intacto, ampliação Lanczos + nitidez leve."""
     a = np.asarray(Image.open(caminho).convert("RGB")).astype(float)
@@ -76,15 +88,33 @@ TAMANHOS = {  # (altura da foto, topo da foto, topo do bloco de preço, topo do 
     "largo": (500, 730, 1345, 235, 1760)}  # foto bem horizontal (ex.: trio de Apple Watch)  # notebook: foto deitada, limitada pela largura
 
 
-def html(modelo, cond, memoria, bateria, preco, cores, foto_uri, promo, garantia, rotulo2="Saúde da bateria", de="À vista", tamanho="normal", specs=None):
+# REGRA DO PALCO (Leonardo, 07/12/2026): a linha verde fica SEMPRE abaixo do produto, nunca atrás nem na frente dele.
+# A posição da linha e do bloco de preço é calculada a partir da base visível do produto (ver script no fim do html).
+FOLGA_LINHA = 45    # px entre a base visível do produto e o topo do arco da linha
+FOLGA_PRECO = 70    # px entre a linha e "À vista"
+LIMITE_BASE = 1885  # o botão "Chame no WhatsApp" não passa daqui; se passar, a foto encolhe
+
+
+def base_visivel(foto_uri):
+    """Fração da altura da imagem onde termina o produto (último pixel com alpha > 10%)."""
+    im = Image.open(io.BytesIO(base64.b64decode(foto_uri.split(",", 1)[1])))
+    al = np.asarray(im.getchannel("A")) > 25
+    linhas = np.where(al.any(1))[0]
+    return float((linhas[-1] + 1) / al.shape[0]) if len(linhas) else 1.0
+
+
+def html(modelo, cond, memoria, bateria, preco, cores, foto_uri, promo, garantia, rotulo2="Saúde da bateria", de="À vista", tamanho="normal", specs=None, cortado=False):
     falt, ftop, btop, ttop, ptop = TAMANHOS[tamanho]
-    # aparelho que passa da linha verde fica inteiro na frente dela (sem esmaecer a base, que parecia 'comida' pela linha)
-    mascara = "" if ftop + falt > 1290 else "-webkit-mask-image:linear-gradient(#000 88%,transparent)"
+    vis = base_visivel(foto_uri)
+    mascara = ""
+    if cortado:  # pulseira cortada na foto: esmaece a base; o fim visível é 98% da caixa (onde a máscara zera)
+        mascara = "-webkit-mask-image:linear-gradient(#000 74%,transparent 98%)"
+        vis = min(vis, 0.98)
     pares = specs or [(memoria, "Armazenamento"), (bateria, rotulo2)]
     blocos = "".join(f'<div class="spec"><b>{v}</b><span>{r}</span></div>' for v, r in pares)
     preco_txt = brl(preco) if isinstance(preco, (int, float)) else preco
     gar_div = f'<div class="gar">{garantia}</div>' if garantia else ""
-    palco = luz("base", H, .9).replace(f"M-60 {H-200} Q540 {H-340} 1140 {H-260}", "M-60 1370 Q540 1250 1140 1310")
+    palco = luz("base", H, .9).replace(f"M-60 {H-200} Q540 {H-340} 1140 {H-260}", "M-60 1370 Q540 1250 1140 1310")  # reposicionado no script
     promo_div = f'<div class="promo">{promo}</div>' if promo else ""
     return f"""<html><head><meta charset="utf-8"><style>
 *{{margin:0;padding:0;box-sizing:border-box}}
@@ -117,7 +147,23 @@ h1{{font-size:150px;font-weight:700;letter-spacing:-5px;white-space:nowrap;displ
 <div class="cores">{chips(cores)}</div>{gar_div}
 <div class="cta">Chame no WhatsApp</div></div>
 {promo_div}
-<script>var h=document.querySelector('h1');var w=h.scrollWidth;if(w>960){{h.style.fontSize=(150*960/w)+'px';h.style.letterSpacing=(-5*960/w)+'px'}}</script>
+<script>
+(function(){{ // palco: linha sempre abaixo do produto
+  var foto=document.querySelector('.foto'), base=document.querySelector('.base'), ps=document.querySelectorAll('svg.glow path');
+  var ftop={ftop}, falt={falt}, vis={vis:.4f};
+  function arruma(){{
+    foto.style.height=falt+'px';
+    var linha=ftop+falt*vis+{FOLGA_LINHA};           // topo do arco (y no centro)
+    var dy=linha-1293;
+    ps.forEach(function(p){{p.setAttribute('d','M-60 '+(1370+dy)+' Q540 '+(1250+dy)+' 1140 '+(1310+dy))}});
+    base.style.top=Math.max({btop}, linha+{FOLGA_PRECO})+'px';
+    return base.offsetTop+base.offsetHeight;
+  }}
+  var fim=arruma();
+  if(fim>{LIMITE_BASE}){{ falt-= (fim-{LIMITE_BASE})/vis; arruma(); }}
+  document.body.dataset.palco=JSON.stringify({{produto:Math.round(ftop+falt*vis), linha:Math.round(ftop+falt*vis+{FOLGA_LINHA}), base:Math.round(base.offsetTop), fim:Math.round(base.offsetTop+base.offsetHeight)}});
+}})();
+var h=document.querySelector('h1');var w=h.scrollWidth;if(w>960){{h.style.fontSize=(150*960/w)+'px';h.style.letterSpacing=(-5*960/w)+'px'}}</script>
 </body></html>"""
 
 
@@ -128,7 +174,9 @@ async def render(doc, saida):
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
         pg = await b.new_page(viewport={"width": 1080, "height": H})
         await pg.set_content(doc, wait_until="load")
+        med = await pg.evaluate("document.body.dataset.palco")
         await pg.screenshot(path=saida, type="jpeg", quality=95)
+        print("palco", med)
         await b.close()
 
 
@@ -144,6 +192,8 @@ def main():
     ap.add_argument("--preco", required=True, help="número (ex.: 4300) ou texto")
     ap.add_argument("--cores", required=True, help='use "ou": "Preto ou Azul"')
     ap.add_argument("--garantia", default="8 meses de garantia")
+    ap.add_argument("--cortado", action="store_true",
+                    help="produto cortado na foto (pulseira de Apple Watch): esmaece e termina ~70 px acima da linha verde")
     ap.add_argument("--promo", default="", help="linha discreta no rodapé (opcional)")
     ap.add_argument("--tamanho", default="normal", choices=list(TAMANHOS), help="pro / promax: foto menor / maior")
     ap.add_argument("--esticar", type=float, default=1.0, help="proporção vertical da foto (ex.: 1.08)")
@@ -157,7 +207,8 @@ def main():
     except ValueError:
         pass
     asyncio.run(render(html(a.modelo, a.cond, a.memoria, a.bateria, a.preco, a.cores, preparar_foto(a.foto, TAMANHOS[a.tamanho][0], a.esticar, a.esfumar, a.limiar), a.promo, a.garantia, a.rotulo2, a.de, a.tamanho,
-                             [tuple(x.split(":", 1)) for x in a.specs.split("|")] if a.specs else None), a.saida))
+                             [tuple(x.split(":", 1)) for x in a.specs.split("|")] if a.specs else None,
+                             a.cortado), a.saida))
     print(a.saida)
 
 

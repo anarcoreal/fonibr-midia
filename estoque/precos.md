@@ -175,3 +175,7 @@ Referência interna para margem; não altera os preços acima.
 ## Condições (confirmadas pelo Leonardo em 18/11/2026)
 - Preços da lista são à vista. Parcelamento sempre tem juros (não anunciar "sem juros").
 - Garantia formalizada por termo de garantia digital, preenchido online (Jotform). Pode escrever "termo de garantia digital"; evite "garantia por escrito" no sentido de papel.
+
+## Garantia e procedência (Leonardo, 07/12/2026)
+- Lacrados: 1 ano de garantia Apple. Seminovos: 8 meses de garantia pela Foni BR.
+- Não citar procedência nos anúncios; produtos novos (Watch, iPad, AirPods, Mac, iPhones lacrados) liberados para anúncio.
