@@ -28,8 +28,12 @@ def story(d, nome, html, pos="meio"):
     P.append((d, nome, "story", st(html, pos)))
 
 
+CARROSSEIS = []  # (data, base, slides): usado por stories_carrossel.py para gerar a versão 9:16
+
+
 def carrossel(d, base, slides):
     import re
+    CARROSSEIS.append((d, base, slides))
     n = len(slides)
     for i, (inner, kind) in enumerate(slides, 1):
         html = page(inner, "feed", pg=f"{i:02d}/{n:02d}", swipe=(i == 1), kind=kind)
